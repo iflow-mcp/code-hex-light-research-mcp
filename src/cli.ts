@@ -1,6 +1,7 @@
 import readline from 'readline';
 import type { SearchResult, SearchResultsPage, ExtractedContent, ContentMatch, Platform } from './types.js';
 import type { LLMResearcher } from './index.js';
+import { GitHubCodeSearcher } from './github-code-search.js';
 
 export class CLIInterface {
   private researcher: LLMResearcher;
@@ -27,7 +28,7 @@ export class CLIInterface {
   }
 
   displayResults(page: SearchResultsPage): void {
-    console.log(`\n🔍 Search Results (Page ${page.currentPage}/${page.totalPages}):`);
+    console.log(`\n🔍 Search Results (Page ${page.currentPage}/${page.totalPages}) - ${this.researcher.getSearcherType()}:`);
     console.log(`📊 Total Results: ~${page.totalResults} | Showing: ${page.results.length} results`);
     
     page.results.forEach((result, index) => {
@@ -234,6 +235,7 @@ export class CLIInterface {
 
   async interactive(): Promise<void> {
     console.log('🔬 LLM Researcher - Interactive Mode');
+    console.log(`Current search engine: ${this.researcher.getSearcherType()}`);
     console.log('Enter search queries or commands. Type "help" for help, "quit" to exit.\n');
     
     this.setupReadline();
@@ -246,6 +248,16 @@ export class CLIInterface {
         break;
       } else if (command.toLowerCase() === 'help') {
         this.showHelp();
+      } else if (command.toLowerCase() === 'engine') {
+        console.log(`Current search engine: ${this.researcher.getSearcherType()}`);
+      } else if (command.toLowerCase() === 'ddg') {
+        this.researcher.useDuckDuckGoSearch();
+        console.log(`Switched to DuckDuckGo search`);
+      } else if (command.toLowerCase() === 'github') {
+        this.researcher.useGitHubCodeSearch();
+        console.log(`Switched to GitHub Code Search`);
+      } else if (command.toLowerCase() === 'examples') {
+        this.showGitHubExamples();
       } else if (command) {
         await this.handleSearchMode(command);
       }
@@ -259,9 +271,15 @@ export class CLIInterface {
 🔬 LLM Researcher Help
 
 Search Commands:
-  <query>        Search DuckDuckGo for the query
+  <query>        Search using current search engine (${this.researcher.getSearcherType()})
   help           Show this help
   quit, q        Exit the program
+
+Search Engine Commands:
+  github         Switch to GitHub Code Search
+  ddg            Switch to DuckDuckGo search
+  engine         Show current search engine
+  examples       Show GitHub Code Search query examples
 
 Result Navigation:
   1-N            Select a result by number (N = number of results shown)
@@ -276,8 +294,46 @@ Content Navigation:
   q, quit        Exit the program
 
 Direct URL Mode:
-  llmresearcher -u <url>    Extract content directly from URL
-  llmresearcher -v <query>  Enable verbose logging
+  llmresearcher -u <url>           Extract content directly from URL
+  llmresearcher -g <query>         Search GitHub code
+  llmresearcher -g --language js <query>      Search JavaScript code
+  llmresearcher -g --repo owner/repo <query>  Search in specific repository
+  llmresearcher -v <query>         Enable verbose logging
+`);
+  }
+
+  private showGitHubExamples(): void {
+    console.log(`
+🔍 GitHub Code Search Query Examples:
+
+Basic Usage:
+  addClass language:js repo:jquery/jquery
+  useState in:file extension:tsx
+  function language:python user:octocat
+  console.log extension:js org:facebook
+
+Advanced Queries:
+  import filename:package.json
+  class size:>1000 language:java
+  TODO in:file path:src/
+  async/await language:javascript created:>2020-01-01
+
+Query Syntax:
+  language:LANG     Filter by programming language
+  extension:EXT     Filter by file extension
+  repo:OWNER/NAME   Search in specific repository
+  user:USERNAME     Search in user's repositories
+  org:ORGNAME       Search in organization's repositories
+  filename:NAME     Search in files with specific name
+  path:PATH         Search in specific path
+  size:>1000        Filter by file size
+  in:file           Search file contents
+  in:path           Search file paths
+
+Examples you can try right now:
+  > useState language:typescript
+  > import React extension:tsx
+  > console.log repo:facebook/react
 `);
   }
 }

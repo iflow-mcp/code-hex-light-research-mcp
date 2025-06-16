@@ -102,6 +102,16 @@ export interface RCConfig {
 export interface CLIOptions {
   url?: string;
   verbose?: boolean;
+  github?: boolean;
+  language?: string;
+  extension?: string;
+  repo?: string;
+  user?: string;
+  org?: string;
+  filename?: string;
+  path?: string;
+  sort?: 'indexed' | 'created' | 'updated';
+  order?: 'asc' | 'desc';
 }
 
 export interface ContentMatch {
@@ -129,5 +139,93 @@ export class DuckDuckGoSearchException extends Error {
   ) {
     super(message);
     this.name = 'DuckDuckGoSearchException';
+  }
+}
+
+// GitHub Code Search types
+export interface GitHubCodeSearchOptions {
+  sort?: 'indexed' | 'created' | 'updated';
+  order?: 'asc' | 'desc';
+  perPage?: number;
+}
+
+export interface GitHubCodeResult {
+  name: string;
+  path: string;
+  sha: string;
+  url: string;
+  git_url: string;
+  html_url: string;
+  score: number;
+  repository: {
+    id: number;
+    node_id: string;
+    name: string;
+    full_name: string;
+    owner: {
+      login: string;
+      id: number;
+      avatar_url: string;
+      html_url: string;
+    };
+    private: boolean;
+    html_url: string;
+    description: string | null;
+    language: string | null;
+    stargazers_count: number;
+    watchers_count: number;
+    forks_count: number;
+  };
+  text_matches?: {
+    object_url: string;
+    object_type: string;
+    property: string;
+    fragment: string;
+    matches: {
+      indices: [number, number];
+      text: string;
+    }[];
+  }[];
+}
+
+export interface GitHubCodeSearchResponse {
+  total_count: number;
+  incomplete_results: boolean;
+  items: GitHubCodeResult[];
+}
+
+// Code search query building
+export interface CodeSearchQuery {
+  keywords: string[];
+  language?: string;
+  extension?: string;
+  filename?: string;
+  path?: string;
+  repo?: string;
+  user?: string;
+  org?: string;
+  size?: string;
+  in?: ('file' | 'path')[];
+}
+
+export interface ParsedCodeSearchInput {
+  query: CodeSearchQuery;
+  remainingKeywords: string[];
+}
+
+export class GitHubSearchException extends Error {
+  constructor(
+    public statusCode: number,
+    message: string = `GitHub search failed (HTTP ${statusCode})`
+  ) {
+    super(message);
+    this.name = 'GitHubSearchException';
+  }
+}
+
+export class GitHubAuthException extends Error {
+  constructor(message: string = 'GitHub authentication required (gh auth login)') {
+    super(message);
+    this.name = 'GitHubAuthException';
   }
 }

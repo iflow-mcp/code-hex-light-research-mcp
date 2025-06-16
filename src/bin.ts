@@ -11,15 +11,37 @@ program
   .version('1.0.0');
 
 program
-  .argument('[query]', 'Search query for DuckDuckGo')
+  .argument('[query]', 'Search query')
   .option('-u, --url <url>', 'Direct URL mode - extract content from specific URL')
   .option('-v, --verbose', 'Enable verbose logging')
+  .option('-g, --github', 'Use GitHub Code Search instead of DuckDuckGo')
+  .option('--language <lang>', 'Filter by programming language (e.g., javascript, python)')
+  .option('--extension <ext>', 'Filter by file extension (e.g., js, py, tsx)')
+  .option('--repo <repo>', 'Search in specific repository (e.g., owner/repo)')
+  .option('--user <user>', 'Search in repositories owned by user')
+  .option('--org <org>', 'Search in repositories owned by organization')
+  .option('--filename <name>', 'Search in files with specific name')
+  .option('--path <path>', 'Search in specific path')
+  .option('--sort <sort>', 'Sort by: indexed, created, updated (default: indexed)')
+  .option('--order <order>', 'Sort order: asc, desc (default: desc)')
   .action(async (query: string | undefined, options: CLIOptions) => {
     if (options.verbose) {
       config.verbose = true;
     }
 
-    const researcher = new LLMResearcher();
+    // Create researcher with appropriate searcher
+    let researcher: LLMResearcher;
+    if (options.github) {
+      const codeSearchOptions = {
+        sort: options.sort || 'indexed',
+        order: options.order || 'desc',
+      };
+      researcher = LLMResearcher.withGitHubCodeSearch(codeSearchOptions as any);
+      config.log('Using GitHub Code Search');
+    } else {
+      researcher = new LLMResearcher();
+      config.log('Using DuckDuckGo search');
+    }
     
     try {
       if (options.url) {
@@ -34,7 +56,25 @@ program
         await researcher.cleanup();
       } else if (query) {
         // Search mode (F1)
-        await researcher.searchAndDisplay(query);
+        let finalQuery = query;
+        
+        // If using GitHub Code Search, build enhanced query
+        if (options.github) {
+          const queryParts = [query];
+          
+          if (options.language) queryParts.push(`language:${options.language}`);
+          if (options.extension) queryParts.push(`extension:${options.extension}`);
+          if (options.repo) queryParts.push(`repo:${options.repo}`);
+          if (options.user) queryParts.push(`user:${options.user}`);
+          if (options.org) queryParts.push(`org:${options.org}`);
+          if (options.filename) queryParts.push(`filename:${options.filename}`);
+          if (options.path) queryParts.push(`path:${options.path}`);
+          
+          finalQuery = queryParts.join(' ');
+          config.log(`Enhanced query: ${finalQuery}`);
+        }
+        
+        await researcher.searchAndDisplay(finalQuery);
       } else {
         // Interactive mode
         await researcher.interactive();
