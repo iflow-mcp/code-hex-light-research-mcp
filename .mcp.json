@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "light-research-mcp": {
+      "type": "stdio",
+      "command": "./dist/bin/llmresearcher.js",
+      "args": ["--mcp"],
+      "env": {}
+    }
+  }
+}
