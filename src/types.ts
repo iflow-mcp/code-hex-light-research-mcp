@@ -26,14 +26,19 @@ export interface SearchStatistics {
   hasPreviousPage: boolean;
 }
 
+export interface SearchOptions {
+  locale?: string;
+}
+
 export interface Searcher {
   /**
    * Search for results with pagination support
    * @param query The search query
-   * @param page The page number (1-based)
+   * @param nextToken Optional next page token for pagination
+   * @param options Optional search options
    * @returns Promise resolving to search results page
    */
-  search(query: string, page?: number): Promise<SearchResultsPage>;
+  search(query: string, nextToken?: string, options?: SearchOptions): Promise<SearchResultsPage>;
   
   /**
    * Get the next page of results
@@ -112,6 +117,7 @@ export interface CLIOptions {
   path?: string;
   sort?: 'indexed' | 'created' | 'updated';
   order?: 'asc' | 'desc';
+  mcp?: boolean;
 }
 
 export interface ContentMatch {

@@ -47,9 +47,9 @@ export class LLMResearcher {
     return 'Unknown';
   }
 
-  async search(query: string, page = 1): Promise<SearchResultsPage> {
-    config.log(`Starting search for: ${query} (page ${page})`);
-    return await this.searcher.search(query, page);
+  async search(query: string, nextToken?: string, options?: import('./types.js').SearchOptions): Promise<SearchResultsPage> {
+    config.log(`Starting search for: ${query}`);
+    return await this.searcher.search(query, nextToken, options);
   }
 
   async extractFromUrl(url: string, displayOutput = true): Promise<ExtractedContent> {

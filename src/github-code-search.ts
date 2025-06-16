@@ -6,6 +6,7 @@ import type {
   SearchResultsPage,
   SearchStatistics,
   Searcher,
+  SearchOptions,
   GitHubCodeResult,
   GitHubCodeSearchResponse,
   GitHubCodeSearchOptions,
@@ -177,7 +178,13 @@ export class GitHubCodeSearcher implements Searcher {
     };
   }
 
-  async search(query: string, page = 1): Promise<SearchResultsPage> {
+  async search(query: string, nextToken?: string, options?: SearchOptions): Promise<SearchResultsPage> {
+    // If nextToken is provided, use it as page number, otherwise start from page 1
+    const page = nextToken ? parseInt(nextToken, 10) : 1;
+    if (isNaN(page) || page < 1) {
+      throw new Error('Invalid page number in nextToken');
+    }
+    
     const builtQuery = this.buildQuery(query);
     config.log(`GitHub Code Search: "${query}" -> "${builtQuery}" (page ${page})`);
 
@@ -209,18 +216,19 @@ export class GitHubCodeSearcher implements Searcher {
     if (!this.hasNextPage(currentPage)) {
       throw new Error('No next page available');
     }
-    return this.search(currentPage.query, currentPage.currentPage + 1);
+    return this.search(currentPage.query, (currentPage.currentPage + 1).toString(), undefined);
   }
 
   async getPreviousPage(currentPage: SearchResultsPage): Promise<SearchResultsPage> {
     if (!this.hasPreviousPage(currentPage)) {
       throw new Error('No previous page available');
     }
-    return this.search(currentPage.query, currentPage.currentPage - 1);
+    return this.search(currentPage.query, (currentPage.currentPage - 1).toString(), undefined);
   }
 
   async getSearchStatistics(query: string, page: number): Promise<SearchStatistics> {
-    const searchPage = await this.search(query, page);
+    const nextToken = page > 1 ? page.toString() : undefined;
+    const searchPage = await this.search(query, nextToken, undefined);
     return {
       totalResults: searchPage.totalResults,
       currentPage: searchPage.currentPage,

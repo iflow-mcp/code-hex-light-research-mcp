@@ -5,6 +5,7 @@ import type {
   SearchResultsPage,
   SearchStatistics,
   Searcher,
+  SearchOptions,
 } from "./types.js";
 import { RatelimitException, DuckDuckGoSearchException } from "./types.js";
 
@@ -52,21 +53,33 @@ export class DuckDuckGoSearcher implements Searcher {
 
   async search(
     query: string,
-    page = 1,
+    nextToken?: string,
+    options?: SearchOptions,
     retryCount = 0
   ): Promise<SearchResultsPage> {
     await this.rateLimit();
 
     // Use POST for all DuckDuckGo requests
     const searchUrl = "https://html.duckduckgo.com/html/";
-    const params = {
-      q: query,
-      b: "",
-      kl: "us-en",
-      df: "y",
-    };
+    
+    // If nextToken is provided, parse it and use those parameters
+    let params: Record<string, string>;
+    if (nextToken) {
+      try {
+        params = JSON.parse(nextToken);
+      } catch (error) {
+        throw new Error('Invalid next token format');
+      }
+    } else {
+      params = {
+        q: query,
+        b: "",
+        kl: options?.locale || "wt-wt",
+        df: "y",
+      };
+    }
 
-    config.log(`Searching page ${page} with POST params:`, params);
+    config.log(`Searching with POST params:`, params);
 
     const startTime = Date.now();
 
@@ -106,20 +119,32 @@ export class DuckDuckGoSearcher implements Searcher {
       const results = this.parseResults(html);
       const paginationInfo = this.parsePaginationInfo(html);
 
-      config.log(`Parsed ${results.length} results for page ${page}`);
+      config.log(`Parsed ${results.length} results`);
       config.log(
         `Pagination: hasNext=${paginationInfo.hasNext}, hasPrevious=${paginationInfo.hasPrevious}`
       );
 
+      // Estimate current page from nextToken if available
+      let currentPage = 1;
+      if (nextToken) {
+        try {
+          const tokenParams = JSON.parse(nextToken);
+          // Try to extract page info from DuckDuckGo parameters
+          currentPage = tokenParams.s ? Math.floor(parseInt(tokenParams.s) / 10) + 1 : 1;
+        } catch {
+          currentPage = 1;
+        }
+      }
+
       // Estimate total pages based on pagination availability
       const estimatedTotalPages = paginationInfo.hasNext
-        ? Math.max(page + 1, 10)
-        : page;
+        ? Math.max(currentPage + 1, 10)
+        : currentPage;
       const estimatedTotalResults = results.length * estimatedTotalPages;
 
       const searchPage: SearchResultsPage = {
         results,
-        currentPage: page,
+        currentPage,
         totalPages: estimatedTotalPages,
         totalResults: estimatedTotalResults,
         hasNextPage: paginationInfo.hasNext,
@@ -150,7 +175,7 @@ export class DuckDuckGoSearcher implements Searcher {
         const delay = Math.pow(2, retryCount) * 1000;
         config.log(`Retrying in ${delay}ms...`);
         await new Promise((resolve) => setTimeout(resolve, delay));
-        return this.search(query, page, retryCount + 1);
+        return this.search(query, nextToken, options, retryCount + 1);
       }
 
       throw new Error(
@@ -197,7 +222,7 @@ export class DuckDuckGoSearcher implements Searcher {
     throw new Error("No previous page parameters available");
   }
 
-  private async searchWithParams(
+  async searchWithParams(
     params: Record<string, string>,
     pageNumber: number,
     retryCount = 0
@@ -305,7 +330,9 @@ export class DuckDuckGoSearcher implements Searcher {
     query: string,
     page: number
   ): Promise<SearchStatistics> {
-    const searchPage = await this.search(query, page);
+    // For DuckDuckGo, we don't have a good way to convert page number to nextToken
+    // without a previous search, so we'll search with undefined (first page)
+    const searchPage = await this.search(query, undefined, undefined);
     return {
       totalResults: searchPage.totalResults,
       currentPage: searchPage.currentPage,

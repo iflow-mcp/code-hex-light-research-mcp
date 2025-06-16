@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { LLMResearcher } from './index.js';
+import { MCPResearchServer } from './mcp-server.js';
 import { config } from './config.js';
 import type { CLIOptions } from './types.js';
 
@@ -15,6 +16,7 @@ program
   .option('-u, --url <url>', 'Direct URL mode - extract content from specific URL')
   .option('-v, --verbose', 'Enable verbose logging')
   .option('-g, --github', 'Use GitHub Code Search instead of DuckDuckGo')
+  .option('--mcp', 'Run as MCP (Model Context Protocol) server')
   .option('--language <lang>', 'Filter by programming language (e.g., javascript, python)')
   .option('--extension <ext>', 'Filter by file extension (e.g., js, py, tsx)')
   .option('--repo <repo>', 'Search in specific repository (e.g., owner/repo)')
@@ -27,6 +29,33 @@ program
   .action(async (query: string | undefined, options: CLIOptions) => {
     if (options.verbose) {
       config.verbose = true;
+    }
+
+    // Check if MCP server mode is requested
+    if (options.mcp) {
+      config.log('Starting MCP server mode...');
+      const mcpServer = new MCPResearchServer();
+      
+      // Handle graceful shutdown
+      process.on('SIGINT', async () => {
+        config.log('Shutting down MCP server...');
+        await mcpServer.close();
+        process.exit(0);
+      });
+      
+      process.on('SIGTERM', async () => {
+        config.log('Shutting down MCP server...');
+        await mcpServer.close();
+        process.exit(0);
+      });
+      
+      try {
+        await mcpServer.start();
+      } catch (error) {
+        console.error('MCP server error:', (error as Error).message);
+        process.exit(1);
+      }
+      return;
     }
 
     // Create researcher with appropriate searcher

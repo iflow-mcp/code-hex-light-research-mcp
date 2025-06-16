@@ -71,7 +71,9 @@ export class CLIInterface {
   async handleSearchMode(query: string, page = 1): Promise<void> {
     try {
       console.log(`\n🔍 Searching for: "${query}" (Page ${page})`);
-      const searchPage = await this.researcher.search(query, page);
+      // Convert page number to nextToken for GitHub searcher
+      const nextToken = page > 1 ? page.toString() : undefined;
+      const searchPage = await this.researcher.search(query, nextToken, undefined);
       
       if (searchPage.results.length === 0) {
         console.log('No results found.');
