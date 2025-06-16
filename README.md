@@ -6,12 +6,14 @@ Built with **TypeScript**, **tsup**, and **vitest** for modern development exper
 
 ## Features
 
+- **MCP Server Support**: Provides Model Context Protocol server for LLM integration
 - **Free Operation**: Uses DuckDuckGo HTML endpoint (no API costs)
+- **GitHub Code Search**: Search GitHub repositories for code examples and implementation patterns
 - **Smart Content Extraction**: Playwright + @mozilla/readability for clean content
 - **LLM-Optimized Output**: Sanitized Markdown (h1-h3, bold, italic, links only)
 - **Rate Limited**: Respects DuckDuckGo with 1 req/sec limit
 - **Cross-Platform**: Works on macOS, Linux, and WSL
-- **Multiple Modes**: Search, direct URL, and interactive modes
+- **Multiple Modes**: CLI, MCP server, search, direct URL, and interactive modes
 - **Type Safe**: Full TypeScript implementation with strict typing
 - **Modern Tooling**: Built with tsup bundler and vitest testing
 
@@ -43,11 +45,63 @@ pnpm link --global
 
 ## Usage
 
+### MCP Server Mode
+
+Use as a Model Context Protocol server to provide search and content extraction tools to LLMs:
+
+```bash
+# Start MCP server (stdio transport)
+llmresearcher --mcp
+
+# The server provides these tools to MCP clients:
+# - github_code_search: Search GitHub repositories for code
+# - duckduckgo_web_search: Search the web with DuckDuckGo
+# - extract_content: Extract detailed content from URLs
+```
+
+#### Setting up with Claude Code
+
+```bash
+# Add as an MCP server to Claude Code
+claude mcp add light-research-mcp /path/to/light-research-mcp/dist/bin/llmresearcher.js --mcp
+
+# Or with project scope for team sharing
+claude mcp add light-research-mcp -s project /path/to/light-research-mcp/dist/bin/llmresearcher.js --mcp
+
+# List configured servers
+claude mcp list
+
+# Check server status
+claude mcp get light-research-mcp
+```
+
+#### MCP Tool Usage Examples
+
+Once configured, you can use these tools in Claude:
+
+```
+> Search for React hooks examples on GitHub
+Tool: github_code_search
+Query: "useState useEffect hooks language:javascript"
+
+> Search for TypeScript best practices
+Tool: duckduckgo_web_search  
+Query: "TypeScript best practices 2024"
+Locale: us-en (or wt-wt for no region)
+
+> Extract content from a search result
+Tool: extract_content
+URL: https://example.com/article-from-search-results
+```
+
 ### Command Line Interface
 
 ```bash
 # Search mode - Search DuckDuckGo and interactively browse results
 llmresearcher "machine learning transformers"
+
+# GitHub Code Search mode - Search GitHub for code
+llmresearcher -g "useState hooks language:typescript"
 
 # Direct URL mode - Extract content from specific URL
 llmresearcher -u https://example.com/article
@@ -57,6 +111,9 @@ llmresearcher
 
 # Verbose logging - See detailed operation logs
 llmresearcher -v "search query"
+
+# MCP Server mode - Start as Model Context Protocol server
+llmresearcher --mcp
 ```
 
 ## Development
@@ -145,27 +202,46 @@ Create `~/.llmresearcherrc` in your home directory:
 
 ### Core Components
 
-1. **DuckDuckGoSearcher** (`src/search.js`)
-   - HTML scraping of DuckDuckGo search results
+1. **MCPResearchServer** (`src/mcp-server.ts`)
+   - Model Context Protocol server implementation
+   - Three main tools: github_code_search, duckduckgo_web_search, extract_content
+   - JSON-based responses for LLM consumption
+
+2. **DuckDuckGoSearcher** (`src/search.ts`)
+   - HTML scraping of DuckDuckGo search results with locale support
    - URL decoding for `/l/?uddg=` format links
    - Rate limiting and retry logic
 
-2. **ContentExtractor** (`src/extractor.js`)
+3. **GitHubCodeSearcher** (`src/github-code-search.ts`)
+   - GitHub Code Search API integration via gh CLI
+   - Advanced query support with language, repo, and file filters
+   - Authentication and rate limiting
+
+4. **ContentExtractor** (`src/extractor.ts`)
    - Playwright-based page rendering with resource blocking
    - @mozilla/readability for main content extraction
    - DOMPurify sanitization and Markdown conversion
 
-3. **CLIInterface** (`src/cli.js`)
+5. **CLIInterface** (`src/cli.ts`)
    - Interactive command-line interface
    - Search result navigation
    - Content viewing and text search
 
-4. **Configuration** (`src/config.js`)
+6. **Configuration** (`src/config.ts`)
    - Environment and RC file configuration loading
    - Verbose logging support
 
 ### Content Processing Pipeline
 
+#### MCP Server Mode
+1. **Search**: 
+   - DuckDuckGo: HTML endpoint → Parse results → JSON response with pagination
+   - GitHub: Code Search API → Format results → JSON response with code snippets
+2. **Extract**: URL from search results → Playwright navigation → Content extraction
+3. **Process**: @mozilla/readability → DOMPurify sanitization → Clean JSON output
+4. **Output**: Structured JSON for LLM consumption
+
+#### CLI Mode  
 1. **Search**: DuckDuckGo HTML endpoint → Parse results → Display numbered list
 2. **Extract**: Playwright navigation → Resource blocking → JS rendering
 3. **Process**: @mozilla/readability → DOMPurify sanitization → Turndown Markdown
@@ -180,7 +256,67 @@ Create `~/.llmresearcherrc` in your home directory:
 
 ## Examples
 
-### Basic Search
+### MCP Server Usage with Claude Code
+
+#### 1. GitHub Code Search
+
+```
+You: "Find React hook examples for state management"
+
+Claude uses github_code_search tool:
+{
+  "query": "useState useReducer state management language:javascript",
+  "results": [
+    {
+      "title": "facebook/react/packages/react/src/ReactHooks.js",
+      "url": "https://raw.githubusercontent.com/facebook/react/main/packages/react/src/ReactHooks.js",
+      "snippet": "function useState(initialState) {\n  return dispatcher.useState(initialState);\n}"
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "hasNextPage": true,
+    "nextPageToken": "2"
+  }
+}
+```
+
+#### 2. Web Search with Locale
+
+```
+You: "Search for Vue.js tutorials in Japanese"
+
+Claude uses duckduckgo_web_search tool:
+{
+  "query": "Vue.js チュートリアル 入門",
+  "locale": "jp-jp",
+  "results": [
+    {
+      "title": "Vue.js入門ガイド",
+      "url": "https://example.com/vue-tutorial",
+      "snippet": "Vue.jsの基本的な使い方を学ぶチュートリアル..."
+    }
+  ]
+}
+```
+
+#### 3. Content Extraction
+
+```
+You: "Extract the full content from that Vue.js tutorial"
+
+Claude uses extract_content tool:
+{
+  "url": "https://example.com/vue-tutorial",
+  "title": "Vue.js入門ガイド",
+  "extractedAt": "2024-01-15T10:30:00.000Z",
+  "content": "# Vue.js入門ガイド\n\nVue.jsは...\n\n## インストール\n\n..."
+}
+```
+
+### CLI Examples
+
+#### Basic Search
 
 ```bash
 $ llmresearcher "python web scraping"
@@ -351,7 +487,9 @@ light-research-mcp/
 ├── src/                       # TypeScript source files
 │   ├── bin.ts                 # CLI entry point
 │   ├── index.ts               # Main LLMResearcher class
+│   ├── mcp-server.ts          # MCP server implementation
 │   ├── search.ts              # DuckDuckGo search implementation
+│   ├── github-code-search.ts  # GitHub Code Search implementation
 │   ├── extractor.ts           # Content extraction with Playwright
 │   ├── cli.ts                 # Interactive CLI interface
 │   ├── config.ts              # Configuration management
@@ -360,6 +498,8 @@ light-research-mcp/
 │   ├── search.test.ts         # Search functionality tests
 │   ├── extractor.test.ts      # Content extraction tests
 │   ├── config.test.ts         # Configuration tests
+│   ├── mcp-locale.test.ts     # MCP locale functionality tests
+│   ├── mcp-content-extractor.test.ts # MCP content extractor tests
 │   └── integration.test.ts    # End-to-end integration tests
 ├── tsconfig.json              # TypeScript configuration
 ├── tsup.config.ts             # Build configuration
@@ -371,6 +511,7 @@ light-research-mcp/
 ### Dependencies
 
 #### Runtime Dependencies
+- **@modelcontextprotocol/sdk**: Model Context Protocol server implementation
 - **@mozilla/readability**: Content extraction from HTML
 - **cheerio**: HTML parsing for search results
 - **commander**: CLI argument parsing
@@ -402,11 +543,13 @@ MIT License - see LICENSE file for details.
 
 ### Planned Features
 
+- **Enhanced MCP Tools**: Additional specialized search tools for documentation, APIs, etc.
 - **Caching Layer**: SQLite-based URL → Markdown caching with 24-hour TTL
 - **Search Engine Abstraction**: Support for Brave Search, Bing, and other engines
 - **Content Summarization**: Optional AI-powered content summarization
 - **Export Formats**: JSON, plain text, and other output formats
 - **Batch Processing**: Process multiple URLs from file input
+- **SSE Transport**: Support for Server-Sent Events MCP transport
 
 ### Performance Improvements
 

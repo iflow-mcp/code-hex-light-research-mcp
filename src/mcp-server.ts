@@ -131,6 +131,20 @@ export class MCPResearchServer {
               required: ['query'],
             },
           },
+          {
+            name: 'extract_content',
+            description: 'Extract detailed content from a URL. IMPORTANT: This tool must ONLY be used with URLs obtained from the search results of github_code_search or duckduckgo_web_search tools in this MCP server. Do not use with arbitrary external URLs.',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                url: {
+                  type: 'string',
+                  description: 'URL to extract content from. Must be a URL from previous search results obtained through this MCP server\'s search tools (github_code_search or duckduckgo_web_search).',
+                },
+              },
+              required: ['url'],
+            },
+          },
         ],
       };
     });
@@ -144,6 +158,8 @@ export class MCPResearchServer {
             return await this.handleGitHubSearch(args);
           case 'duckduckgo_web_search':
             return await this.handleWebSearch(args);
+          case 'extract_content':
+            return await this.handleContentExtraction(args);
           default:
             throw new Error(`Unknown tool: ${name}`);
         }
@@ -178,6 +194,32 @@ export class MCPResearchServer {
       return await this.performSearch(this.searcher, query, next, locale);
     } catch (error) {
       throw new Error(`Web search failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private async handleContentExtraction(args: any) {
+    const { url } = args;
+
+    try {
+      const extractedContent = await this.extractor.extract(url);
+      
+      const response = {
+        url: extractedContent.url,
+        title: extractedContent.title,
+        extractedAt: extractedContent.extractedAt,
+        content: extractedContent.content,
+      };
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(response, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      throw new Error(`Content extraction failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
