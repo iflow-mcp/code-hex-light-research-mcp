@@ -75,10 +75,19 @@ export class ContentExtractor {
 
     try {
       config.log('Navigating to page...');
-      await page.goto(url, { 
-        waitUntil: 'networkidle',
-        timeout: config.timeout 
-      });
+      // Use domcontentloaded as a fallback strategy for slow sites
+      try {
+        await page.goto(url, { 
+          waitUntil: 'networkidle',
+          timeout: config.timeout 
+        });
+      } catch (timeoutError) {
+        config.log('networkidle timeout, falling back to domcontentloaded...');
+        await page.goto(url, { 
+          waitUntil: 'domcontentloaded',
+          timeout: Math.min(config.timeout, 15000) // Shorter timeout for fallback
+        });
+      }
 
       const responseTime = Date.now() - startTime;
       config.log(`Page loaded in ${responseTime}ms`);
